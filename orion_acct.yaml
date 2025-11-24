@@ -1,0 +1,181 @@
+ffpOrionAccountsBlobToRaw:
+  default_args: &id001
+    is_paused_upon_creation: false
+    owner: airflow
+    retries: 1
+    schedule_interval: null
+    start_date: 2025-11-13 18:00:00-06:00
+  description: ffpOrionSfBswAccounts
+  on_failure_callback_file: /usr/local/airflow/ffp_common/helper/notification_helpers.py
+  on_failure_callback_name: send_failure_notifications
+  on_success_callback_file: /usr/local/airflow/ffp_common/helper/notification_helpers.py
+  on_success_callback_name: send_success_notifications
+  schedule:
+  - dataset://ffpOrionAccountsSftpToBlobDataset
+  schedule_interval: null
+  tags:
+  - ffpOrionSfBswAccounts
+  - OrionAccountsBlobToRaw
+  - python
+  tasks:
+    endTask:
+      dependencies:
+      - moveFiles
+      inlets:
+      - dataset://ffpOrionAccountsSftpToBlobDataset
+      op_kwargs: null
+      operator: ffp_common.airflow_custom_operator.python_operator.Python_Operator
+      outlets:
+      - dataset://ffpOrionAccountsBlobToRawDataset
+      provide_context: true
+      python_callable_file: /usr/local/airflow/ffp_common/common_utils/custom_modules.py
+      python_callable_name: end_task
+      trigger_rule: all_success
+    loadIntoSnowflakeRawTable:
+      dependencies: []
+      inlets:
+      - dataset://ffpOrionAccountsSftpToBlobDataset
+      op_kwargs:
+        data_file_format: orion_pipe_format
+        feed_name: ffpOrionSfBswAccounts
+        header_file_format: my_pipe_format
+        schema_name: SCH_ORION
+        target_table: IBT_ACCOUNT
+      operator: ffp_common.airflow_custom_operator.python_operator.Python_Operator
+      outlets: null
+      provide_context: true
+      python_callable_file: /usr/local/airflow/ffp_common/common_utils/custom_modules.py
+      python_callable_name: load_into_snowflake
+      trigger_rule: all_success
+    moveFiles:
+      dependencies:
+      - loadIntoSnowflakeRawTable
+      inlets:
+      - dataset://ffpOrionAccountsSftpToBlobDataset
+      op_kwargs: null
+      operator: ffp_common.airflow_custom_operator.python_operator.Python_Operator
+      outlets: null
+      provide_context: true
+      python_callable_file: /usr/local/airflow/ffp_common/common_utils/custom_modules.py
+      python_callable_name: move_files
+      trigger_rule: all_success
+ffpOrionAccountsDbtCurated:
+  default_args: *id001
+  description: ffpOrionSfBswAccounts
+  on_failure_callback_file: /usr/local/airflow/ffp_common/helper/notification_helpers.py
+  on_failure_callback_name: send_failure_notifications
+  on_success_callback_file: /usr/local/airflow/ffp_common/helper/notification_helpers.py
+  on_success_callback_name: send_success_notifications
+  schedule:
+  - dataset://ffpOrionAccountsBlobToRawDataset
+  schedule_interval: null
+  tags:
+  - ffpOrionSfBswAccounts
+  - OrionAccountsDbtCurated
+  - dbtjobtask
+  tasks:
+    endTask:
+      dependencies:
+      - triggerDbtCloudJob
+      inlets:
+      - dataset://ffpOrionAccountsBlobToRawDataset
+      op_kwargs: null
+      operator: ffp_common.airflow_custom_operator.python_operator.Python_Operator
+      outlets:
+      - dataset://ffpOrionAccountsDbtCuratedDataset
+      provide_context: true
+      python_callable_file: /usr/local/airflow/ffp_common/common_utils/custom_modules.py
+      python_callable_name: end_task
+      trigger_rule: all_success
+    triggerDbtCloudJob:
+      SNOWFLAKE_DB: FFP_HDP_CURT_DB_DEV
+      SNOWFLAKE_SCHEMA: SCH_ACCOUNT
+      SNOWFLAKE_WAREHOUSE: FFP_HDP_ETL_XS_WH_DEV
+      dbt_cloud_connection_id: FOCUS_ASTRO_DBT_CLOUD
+      dependencies: []
+      inlets:
+      - dataset://ffpOrionAccountsBlobToRawDataset
+      job_id: '211140592273838'
+      operator: ffp_common.airflow_custom_operator.dbt_job_operator.CustomDbtCloudRunJobOperator
+      steps_override: 'dbt run --select tag:ffp_hdp_dbt_acct_curated --vars ''{"batch_id": "{batch_id}", "source_name": "RAW_ORION", "account": "ACCOUNT"}'''
+      task_id: triggerDbtCloudJob
+      wait_for_termination: true
+ffpOrionAccountsDbtMart:
+  default_args: *id001
+  description: ffpOrionSfBswAccounts
+  on_failure_callback_file: /usr/local/airflow/ffp_common/helper/notification_helpers.py
+  on_failure_callback_name: send_failure_notifications
+  on_success_callback_file: /usr/local/airflow/ffp_common/helper/notification_helpers.py
+  on_success_callback_name: send_success_notifications
+  schedule:
+  - dataset://ffpOrionAccountsDbtCuratedDataset
+  schedule_interval: null
+  tags:
+  - ffpOrionSfBswAccounts
+  - OrionAccountsDbtMart
+  - dbtjobtask
+  tasks:
+    triggerDbtCloudJob:
+      SNOWFLAKE_DB: FFP_HDP_MART_DB_DEV
+      SNOWFLAKE_SCHEMA: SCH_MART
+      SNOWFLAKE_WAREHOUSE: FFP_HDP_ETL_XS_WH_DEV
+      dbt_cloud_connection_id: FOCUS_ASTRO_DBT_CLOUD
+      dependencies: []
+      inlets:
+      - dataset://ffpOrionAccountsDbtCuratedDataset
+      job_id: '211140592273970'
+      operator: ffp_common.airflow_custom_operator.dbt_job_operator.CustomDbtCloudRunJobOperator
+      steps_override: 'dbt run --select tag:ibt_account_curated --vars ''batch_id: {batch_id}'''
+      task_id: triggerDbtCloudJob
+      wait_for_termination: true
+ffpOrionAccountsSftpToBlob:
+  default_args: *id001
+  description: ffpOrionSfBswAccounts
+  on_failure_callback_file: /usr/local/airflow/ffp_common/helper/notification_helpers.py
+  on_failure_callback_name: send_failure_notifications
+  on_success_callback_file: /usr/local/airflow/ffp_common/helper/notification_helpers.py
+  on_success_callback_name: send_success_notifications
+  schedule: null
+  schedule_interval: null
+  tags:
+  - ffpOrionSfBswAccounts
+  - OrionAccountsSftpToBlob
+  - python
+  tasks:
+    endTask:
+      dependencies:
+      - triggerAzureFunction
+      inlets: null
+      op_kwargs: null
+      operator: ffp_common.airflow_custom_operator.python_operator.Python_Operator
+      outlets:
+      - dataset://ffpOrionAccountsSftpToBlobDataset
+      provide_context: true
+      python_callable_file: /usr/local/airflow/ffp_common/common_utils/custom_modules.py
+      python_callable_name: end_task
+      trigger_rule: all_success
+    generateConfigValue:
+      dependencies: []
+      inlets: null
+      op_kwargs:
+        azure_function_url: SFTP_AZURE_FUNCTION_URL
+        dag_feed_name: ffpOrionSfBswAccounts
+        passphrase: Orion-PGP-PassPhrase
+        private_key: Orion-PGP-PrivateKey
+      operator: ffp_common.airflow_custom_operator.python_operator.Python_Operator
+      outlets: null
+      provide_context: true
+      python_callable_file: /usr/local/airflow/ffp_common/common_utils/custom_modules.py
+      python_callable_name: generate_config_value
+      trigger_rule: all_success
+    triggerAzureFunction:
+      dependencies:
+      - generateConfigValue
+      inlets: null
+      op_kwargs: null
+      operator: ffp_common.airflow_custom_operator.python_operator.Python_Operator
+      outlets: null
+      provide_context: true
+      python_callable_file: /usr/local/airflow/ffp_common/common_utils/custom_modules.py
+      python_callable_name: trigger_azure_function
+      trigger_rule: all_success
